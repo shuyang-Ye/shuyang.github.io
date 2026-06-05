@@ -1,0 +1,1300 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>祖暅原理 - 3D交互演示</title>
+    <style>
+        :root {
+            --bg: #0a0a14;
+            --panel-bg: #12122a;
+            --text: #e0e0f0;
+            --accent: #5b9bd5;
+            --accent2: #d4a574;
+            --gold: #c9a96e;
+            --slider-track: #2a2a45;
+            --border: #2a2a4a;
+            --danger: #e05555;
+            --info: #6ab0e8;
+            --shadow: 0 4px 24px rgba(0, 0, 0, 0.5);
+            --radius: 14px;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            display: flex;
+            flex-direction: row;
+        }
+
+        #canvas-container {
+            flex: 1;
+            position: relative;
+            cursor: grab;
+            min-width: 0;
+            background: radial-gradient(ellipse at center, #1a1a35 0%, #0a0a18 70%);
+        }
+        #canvas-container:active {
+            cursor: grabbing;
+        }
+        #canvas-container.dragging-control {
+            cursor: default;
+        }
+        #canvas-container canvas {
+            display: block;
+        }
+
+        /* 3D场景内的提示 */
+        .hint-overlay {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            pointer-events: none;
+            color: rgba(255, 255, 255, 0.5);
+            font-size: 13px;
+            letter-spacing: 0.5px;
+            transition: opacity 1.5s;
+        }
+
+        /* 控制面板 */
+        #panel {
+            width: 380px;
+            min-width: 380px;
+            background: var(--panel-bg);
+            border-left: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+            overflow-x: hidden;
+            z-index: 10;
+            box-shadow: -4px 0 30px rgba(0, 0, 0, 0.5);
+            scroll-behavior: smooth;
+        }
+        #panel::-webkit-scrollbar {
+            width: 5px;
+        }
+        #panel::-webkit-scrollbar-thumb {
+            background: #3a3a55;
+            border-radius: 3px;
+        }
+
+        .panel-header {
+            padding: 20px 22px 14px;
+            border-bottom: 1px solid var(--border);
+            position: sticky;
+            top: 0;
+            background: var(--panel-bg);
+            z-index: 5;
+            backdrop-filter: blur(10px);
+        }
+        .panel-header h2 {
+            font-size: 1.5em;
+            font-weight: 700;
+            letter-spacing: 1px;
+            color: #fff;
+            margin: 0 0 4px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .panel-header h2 .icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, #3a6fd8, #5b9bd5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+        }
+        .panel-header .subtitle {
+            font-size: 0.8em;
+            color: #8888aa;
+            margin-top: 2px;
+            letter-spacing: 0.5px;
+        }
+
+        .section {
+            padding: 16px 22px;
+            border-bottom: 1px solid var(--border);
+        }
+        .section:last-child {
+            border-bottom: none;
+        }
+        .section-title {
+            font-size: 0.85em;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            color: #8888aa;
+            margin-bottom: 14px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .section-title::before {
+            content: '';
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--accent);
+            display: inline-block;
+        }
+
+        .control-group {
+            margin-bottom: 14px;
+        }
+        .control-group:last-child {
+            margin-bottom: 0;
+        }
+        .control-label {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.82em;
+            margin-bottom: 5px;
+            color: #ccc;
+            font-weight: 500;
+        }
+        .control-label .val {
+            font-weight: 700;
+            color: var(--accent);
+            font-size: 0.9em;
+            min-width: 32px;
+            text-align: right;
+        }
+        input[type="range"] {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 8px;
+            border-radius: 4px;
+            background: var(--slider-track);
+            outline: none;
+            cursor: pointer;
+            transition: background 0.15s;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            background: #fff;
+            border: 3px solid var(--accent);
+            cursor: pointer;
+            box-shadow: 0 2px 10px rgba(90, 140, 220, 0.4);
+            transition: all 0.15s;
+            cursor: grab;
+        }
+        input[type="range"]::-webkit-slider-thumb:active {
+            cursor: grabbing;
+            transform: scale(1.1);
+            box-shadow: 0 4px 18px rgba(90, 140, 220, 0.6);
+        }
+        input[type="range"]:active {
+            background: #3a3a60;
+        }
+
+        .preset-buttons {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .preset-btn {
+            flex: 1;
+            min-width: 60px;
+            padding: 9px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: #1a1a35;
+            color: #ccc;
+            cursor: pointer;
+            font-size: 0.78em;
+            font-weight: 500;
+            letter-spacing: 0.5px;
+            transition: all 0.2s;
+            white-space: nowrap;
+            font-family: inherit;
+        }
+        .preset-btn:hover {
+            background: #252545;
+            border-color: #555;
+            color: #fff;
+            transform: translateY(-1px);
+            box-shadow: 0 3px 12px rgba(0, 0, 0, 0.3);
+        }
+        .preset-btn:active {
+            transform: scale(0.96);
+            transition: all 0.08s;
+        }
+        .preset-btn.active {
+            background: #2a3f60;
+            border-color: var(--accent);
+            color: #fff;
+            box-shadow: 0 0 16px rgba(90, 140, 220, 0.25);
+        }
+
+        .info-card {
+            background: #161630;
+            border-radius: 10px;
+            padding: 14px 16px;
+            margin-top: 8px;
+            border: 1px solid #222240;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .info-card .info-icon {
+            font-size: 28px;
+            flex-shrink: 0;
+        }
+        .info-card .info-text {
+            font-size: 0.78em;
+            color: #aaa;
+            line-height: 1.5;
+        }
+        .info-card .info-text strong {
+            color: #fff;
+            font-weight: 600;
+        }
+        .volume-display {
+            font-size: 1.4em;
+            font-weight: 700;
+            color: #5bcefa;
+            letter-spacing: 1px;
+        }
+        .volume-unit {
+            font-size: 0.6em;
+            color: #888;
+            font-weight: 400;
+        }
+
+        .highlight-box {
+            background: linear-gradient(135deg, #1a2a40, #1a1a35);
+            border: 1px solid #3a5070;
+            border-radius: 10px;
+            padding: 14px 16px;
+            margin-top: 10px;
+            font-size: 0.8em;
+            color: #bcc;
+            line-height: 1.6;
+        }
+        .highlight-box .principle-name {
+            font-weight: 700;
+            color: #ffcc80;
+            font-size: 1.05em;
+            display: block;
+            margin-bottom: 4px;
+        }
+
+        .reset-btn {
+            width: 100%;
+            padding: 11px;
+            border-radius: 10px;
+            border: 2px solid #444;
+            background: transparent;
+            color: #ccc;
+            cursor: pointer;
+            font-size: 0.85em;
+            font-weight: 600;
+            letter-spacing: 1px;
+            transition: all 0.2s;
+            font-family: inherit;
+            margin-top: 6px;
+        }
+        .reset-btn:hover {
+            background: #222240;
+            border-color: #777;
+            color: #fff;
+        }
+
+        /* 响应式 */
+        @media (max-width: 800px) {
+            body {
+                flex-direction: column;
+            }
+            #canvas-container {
+                height: 50vh;
+                flex: none;
+            }
+            #panel {
+                width: 100%;
+                min-width: 100%;
+                max-height: 50vh;
+                border-left: none;
+                border-top: 1px solid var(--border);
+                flex-shrink: 0;
+            }
+            .panel-header {
+                padding: 14px 16px 10px;
+            }
+            .panel-header h2 {
+                font-size: 1.2em;
+            }
+            .section {
+                padding: 12px 16px;
+            }
+            input[type="range"]::-webkit-slider-thumb {
+                width: 30px;
+                height: 30px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container">
+        <div class="hint-overlay" id="hint">🖱️ 拖拽旋转 &nbsp;|&nbsp; 滚轮缩放 &nbsp;|&nbsp; 右键平移</div>
+    </div>
+
+    <div id="panel">
+        <div class="panel-header">
+            <h2><span class="icon">📐</span>祖暅原理</h2>
+            <div class="subtitle">Zǔ Gèng Principle · 5世纪</div>
+        </div>
+
+        <div class="section">
+            <div class="section-title">🎯 截面半径控制点</div>
+            <div class="control-group">
+                <div class="control-label"><span>底部半径 (0%)</span><span class="val" id="val-r0">1.00</span></div>
+                <input type="range" id="slider-r0" min="0.3" max="1.8" step="0.01" value="1.0">
+            </div>
+            <div class="control-group">
+                <div class="control-label"><span>中下半径 (25%)</span><span class="val" id="val-r1">1.00</span></div>
+                <input type="range" id="slider-r1" min="0.3" max="1.8" step="0.01" value="1.0">
+            </div>
+            <div class="control-group">
+                <div class="control-label"><span>中部半径 (50%)</span><span class="val" id="val-r2">1.00</span></div>
+                <input type="range" id="slider-r2" min="0.3" max="1.8" step="0.01" value="1.0">
+            </div>
+            <div class="control-group">
+                <div class="control-label"><span>中上半径 (75%)</span><span class="val" id="val-r3">1.00</span></div>
+                <input type="range" id="slider-r3" min="0.3" max="1.8" step="0.01" value="1.0">
+            </div>
+            <div class="control-group">
+                <div class="control-label"><span>顶部半径 (100%)</span><span class="val" id="val-r4">1.00</span></div>
+                <input type="range" id="slider-r4" min="0.3" max="1.8" step="0.01" value="1.0">
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="section-title">🌀 扭曲变形</div>
+            <div class="control-group">
+                <div class="control-label"><span>弯曲程度</span><span class="val" id="val-bend">0.00</span></div>
+                <input type="range" id="slider-bend" min="-1.5" max="1.5" step="0.01" value="0">
+            </div>
+            <div class="control-group">
+                <div class="control-label"><span>扭转角度</span><span class="val" id="val-twist">0°</span></div>
+                <input type="range" id="slider-twist" min="-180" max="180" step="1" value="0">
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="section-title">📦 预设形状</div>
+            <div class="preset-buttons">
+                <button class="preset-btn active" data-preset="cylinder">直圆柱</button>
+                <button class="preset-btn" data-preset="hourglass">沙漏形</button>
+                <button class="preset-btn" data-preset="barrel">酒桶形</button>
+                <button class="preset-btn" data-preset="vase">花瓶形</button>
+                <button class="preset-btn" data-preset="funnel">漏斗形</button>
+            </div>
+            <button class="reset-btn" id="btn-reset-all">↻ 全部重置</button>
+        </div>
+
+        <div class="section">
+            <div class="section-title">💧 液体信息</div>
+            <div class="info-card">
+                <span class="info-icon">💎</span>
+                <div class="info-text">
+                    <strong>液体体积（恒定）</strong><br>
+                    <span class="volume-display" id="vol-display">5.655</span>
+                    <span class="volume-unit">立方单位</span>
+                </div>
+            </div>
+            <div class="info-card" style="margin-top:6px;">
+                <span class="info-icon">📏</span>
+                <div class="info-text">
+                    <strong>当前水面高度</strong><br>
+                    <span class="volume-display" id="height-display" style="color:#ffcc80;">1.800</span>
+                    <span class="volume-unit">单位</span>
+                </div>
+            </div>
+            <div class="highlight-box">
+                <span class="principle-name">🔬 祖暅原理</span>
+                幂势既同，则积不容异。<br>
+                <span style="color:#999;">若两立体在相同高度处的截面积恒相等，<br>则其体积必相等。</span>
+                <br><span style="color:#7ab;">体积 = ∫₀ᴴ π·r(h)² dh</span>
+            </div>
+        </div>
+    </div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // ==================== DOM 元素 ====================
+        const container = document.getElementById('canvas-container');
+        const hintOverlay = document.getElementById('hint');
+        const volDisplay = document.getElementById('vol-display');
+        const heightDisplay = document.getElementById('height-display');
+
+        // 滑块
+        const sliders = {
+            r0: document.getElementById('slider-r0'),
+            r1: document.getElementById('slider-r1'),
+            r2: document.getElementById('slider-r2'),
+            r3: document.getElementById('slider-r3'),
+            r4: document.getElementById('slider-r4'),
+            bend: document.getElementById('slider-bend'),
+            twist: document.getElementById('slider-twist'),
+        };
+        const valDisplays = {
+            r0: document.getElementById('val-r0'),
+            r1: document.getElementById('val-r1'),
+            r2: document.getElementById('val-r2'),
+            r3: document.getElementById('val-r3'),
+            r4: document.getElementById('val-r4'),
+            bend: document.getElementById('val-bend'),
+            twist: document.getElementById('val-twist'),
+        };
+
+        // ==================== 场景初始化 ====================
+        const scene = new THREE.Scene();
+
+        // 背景渐变用雾
+        scene.fog = new THREE.Fog(0x0a0a18, 8, 30);
+
+        const camera = new THREE.PerspectiveCamera(48, container.clientWidth / container.clientHeight, 0.5, 50);
+        camera.position.set(6, 2.5, 8);
+        camera.lookAt(0, 1.5, 0);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.2;
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        container.appendChild(renderer.domElement);
+
+        // OrbitControls
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.target.set(0, 1.5, 0);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.08;
+        controls.minDistance = 3.5;
+        controls.maxDistance = 16;
+        controls.maxPolarAngle = Math.PI * 0.78;
+        controls.minPolarAngle = 0.2;
+        controls.update();
+
+        // 隐藏提示
+        setTimeout(() => {
+            hintOverlay.style.opacity = '0';
+            setTimeout(() => { hintOverlay.textContent = ''; }, 1500);
+        }, 8000);
+        controls.addEventListener('start', () => { hintOverlay.style.opacity = '0'; });
+
+        // ==================== 光照 ====================
+        // 环境光
+        const ambientLight = new THREE.AmbientLight(0x334466, 2.5);
+        scene.add(ambientLight);
+
+        // 半球光
+        const hemiLight = new THREE.HemisphereLight(0x8899cc, 0x223344, 1.5);
+        scene.add(hemiLight);
+
+        // 主方向光（带阴影）
+        const keyLight = new THREE.DirectionalLight(0xffffff, 4.5);
+        keyLight.position.set(8, 10, 6);
+        keyLight.castShadow = true;
+        keyLight.shadow.mapSize.width = 2048;
+        keyLight.shadow.mapSize.height = 2048;
+        keyLight.shadow.camera.near = 0.5;
+        keyLight.shadow.camera.far = 40;
+        keyLight.shadow.camera.left = -8;
+        keyLight.shadow.camera.right = 8;
+        keyLight.shadow.camera.top = 8;
+        keyLight.shadow.camera.bottom = -2;
+        keyLight.shadow.bias = -0.00005;
+        keyLight.shadow.normalBias = 0.02;
+        scene.add(keyLight);
+
+        // 补光
+        const fillLight = new THREE.DirectionalLight(0x8899dd, 2.0);
+        fillLight.position.set(-4, 3, -2);
+        scene.add(fillLight);
+
+        // 底部反弹光
+        const bounceLight = new THREE.DirectionalLight(0x334455, 1.5);
+        bounceLight.position.set(0, -1, 3);
+        scene.add(bounceLight);
+
+        // ==================== 地面 ====================
+        const groundGeo = new THREE.CircleGeometry(8, 64);
+        const groundMat = new THREE.MeshStandardMaterial({
+            color: 0x1a1a2e,
+            roughness: 0.6,
+            metalness: 0.3,
+        });
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        ground.position.y = -0.05;
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        // 网格参考面
+        const gridHelper = new THREE.PolarGridHelper(5, 48, 32, 64, 0x333355, 0x222240);
+        gridHelper.position.y = -0.04;
+        scene.add(gridHelper);
+
+        // ==================== 参数 ====================
+        const TOTAL_HEIGHT = 3.0; // 容器总高度
+        const NUM_HEIGHT_SAMPLES = 120; // 高度采样数
+        const NUM_ANGLE_SAMPLES = 72; // 角度采样数
+        const CONTROL_HEIGHTS = [0.0, 0.25, 0.5, 0.75, 1.0]; // 控制点相对高度
+
+        // 初始水量（直圆柱，半径1，填充到1.8高度 -> 体积=π*1²*1.8≈5.655）
+        const TARGET_WATER_VOLUME = Math.PI * 1.0 * 1.0 * 1.8;
+
+        // 当前控制点半径
+        let controlRadii = [1.0, 1.0, 1.0, 1.0, 1.0];
+        let bendAmount = 0.0;
+        let twistAmount = 0.0; // 度数
+        let currentWaterHeight = 1.8;
+
+        // ==================== 插值函数 ====================
+        function getRadiusAtHeight(h) {
+            const normalizedH = Math.max(0, Math.min(1, h / TOTAL_HEIGHT));
+            // 在控制点之间进行CatmullRom样条插值
+            // 使用简单的加权方法保证平滑
+            const n = CONTROL_HEIGHTS.length;
+            // 找到所在区间
+            let segIndex = 0;
+            for (let i = 0; i < n - 1; i++) {
+                if (normalizedH >= CONTROL_HEIGHTS[i] && normalizedH <= CONTROL_HEIGHTS[i + 1]) {
+                    segIndex = i;
+                    break;
+                }
+            }
+            if (normalizedH >= CONTROL_HEIGHTS[n - 1]) segIndex = n - 2;
+            if (normalizedH <= CONTROL_HEIGHTS[0]) segIndex = 0;
+
+            const t0 = CONTROL_HEIGHTS[segIndex];
+            const t1 = CONTROL_HEIGHTS[segIndex + 1];
+            const localT = (normalizedH - t0) / (t1 - t0);
+
+            // Hermite样条插值（保证C1连续）
+            const r0 = controlRadii[segIndex];
+            const r1 = controlRadii[segIndex + 1];
+
+            // 计算切线（使用相邻点）
+            let m0, m1;
+            if (segIndex === 0) {
+                m0 = (controlRadii[1] - controlRadii[0]) / (CONTROL_HEIGHTS[1] - CONTROL_HEIGHTS[0]);
+            } else {
+                m0 = (controlRadii[segIndex + 1] - controlRadii[segIndex - 1]) / (CONTROL_HEIGHTS[segIndex + 1] - CONTROL_HEIGHTS[
+                    segIndex - 1]);
+            }
+            if (segIndex >= n - 2) {
+                m1 = (controlRadii[n - 1] - controlRadii[n - 2]) / (CONTROL_HEIGHTS[n - 1] - CONTROL_HEIGHTS[n - 2]);
+            } else {
+                m1 = (controlRadii[segIndex + 2] - controlRadii[segIndex]) / (CONTROL_HEIGHTS[segIndex + 2] - CONTROL_HEIGHTS[
+                    segIndex]);
+            }
+
+            // 缩放切线到局部参数空间
+            const dt = t1 - t0;
+            m0 *= dt;
+            m1 *= dt;
+
+            const t = localT;
+            const t2 = t * t;
+            const t3 = t2 * t;
+            const h00 = 2 * t3 - 3 * t2 + 1;
+            const h10 = t3 - 2 * t2 + t;
+            const h01 = -2 * t3 + 3 * t2;
+            const h11 = t3 - t2;
+
+            const result = h00 * r0 + h10 * m0 + h01 * r1 + h11 * m1;
+            return Math.max(0.15, result);
+        }
+
+        function getBendOffsetAtHeight(h) {
+            const normalizedH = h / TOTAL_HEIGHT;
+            // 使用sin曲线，底部和顶部偏移为0
+            return bendAmount * Math.sin(Math.PI * normalizedH);
+        }
+
+        function getTwistAngleAtHeight(h) {
+            const normalizedH = h / TOTAL_HEIGHT;
+            const twistRad = THREE.MathUtils.degToRad(twistAmount);
+            return twistRad * normalizedH;
+        }
+
+        // ==================== 体积计算 ====================
+        function calculateVolumeUpToHeight(h) {
+            const samples = 300;
+            const dh = h / samples;
+            let volume = 0;
+            for (let i = 0; i < samples; i++) {
+                const hi = (i + 0.5) * dh;
+                const r = getRadiusAtHeight(hi);
+                volume += Math.PI * r * r * dh;
+            }
+            return volume;
+        }
+
+        function findWaterHeight(targetVolume) {
+            // 二分查找水面高度
+            let lo = 0.001;
+            let hi = TOTAL_HEIGHT;
+            const tolerance = 0.0001;
+            const maxIter = 60;
+
+            const totalVolume = calculateVolumeUpToHeight(TOTAL_HEIGHT);
+            if (targetVolume >= totalVolume) {
+                return TOTAL_HEIGHT;
+            }
+
+            for (let i = 0; i < maxIter; i++) {
+                const mid = (lo + hi) / 2;
+                const vol = calculateVolumeUpToHeight(mid);
+                if (Math.abs(vol - targetVolume) < tolerance) {
+                    return mid;
+                }
+                if (vol < targetVolume) {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            return (lo + hi) / 2;
+        }
+
+        // ==================== 几何体构建 ====================
+        function buildRotatedGeometry(maxHeight, includeTopCap = true, includeBottomCap = true) {
+            // 构建旋转体几何体（从底部到maxHeight）
+            const hSamples = NUM_HEIGHT_SAMPLES;
+            const aSamples = NUM_ANGLE_SAMPLES;
+            const dh = maxHeight / hSamples;
+
+            const vertices = [];
+            const indices = [];
+            const normals = [];
+            const uvs = [];
+
+            // 生成顶点
+            for (let i = 0; i <= hSamples; i++) {
+                const h = i * dh;
+                const r = getRadiusAtHeight(h);
+                const bendX = getBendOffsetAtHeight(h);
+                const twistAng = getTwistAngleAtHeight(h);
+
+                for (let j = 0; j <= aSamples; j++) {
+                    const angle = (j / aSamples) * Math.PI * 2;
+                    const cosA = Math.cos(angle + twistAng);
+                    const sinA = Math.sin(angle + twistAng);
+                    const x = r * cosA + bendX;
+                    const z = r * sinA;
+                    const y = h;
+                    vertices.push(x, y, z);
+
+                    // 法线（近似：指向外侧）
+                    const nx = cosA;
+                    const nz = sinA;
+                    const ny = 0;
+                    const nl = Math.sqrt(nx * nx + ny * ny + nz * nz);
+                    normals.push(nx / nl, ny / nl, nz / nl);
+
+                    uvs.push(j / aSamples, i / hSamples);
+                }
+            }
+
+            const vertsPerRow = aSamples + 1;
+            // 生成索引（三角形带）
+            for (let i = 0; i < hSamples; i++) {
+                for (let j = 0; j < aSamples; j++) {
+                    const a = i * vertsPerRow + j;
+                    const b = a + vertsPerRow;
+                    const c = a + 1;
+                    const d = b + 1;
+                    indices.push(a, b, c);
+                    indices.push(c, b, d);
+                }
+            }
+
+            // 底部封盖
+            if (includeBottomCap && maxHeight > 0.001) {
+                const bottomCenterIndex = vertices.length / 3;
+                const h0 = 0;
+                const r0 = getRadiusAtHeight(h0);
+                const bendX0 = getBendOffsetAtHeight(h0);
+                const twistAng0 = getTwistAngleAtHeight(h0);
+                vertices.push(bendX0, h0, 0);
+                normals.push(0, -1, 0);
+                uvs.push(0.5, 0.5);
+
+                for (let j = 0; j <= aSamples; j++) {
+                    const angle = (j / aSamples) * Math.PI * 2;
+                    const cosA = Math.cos(angle + twistAng0);
+                    const sinA = Math.sin(angle + twistAng0);
+                    const x = r0 * cosA + bendX0;
+                    const z = r0 * sinA;
+                    vertices.push(x, h0, z);
+                    normals.push(0, -1, 0);
+                    uvs.push(cosA * 0.5 + 0.5, sinA * 0.5 + 0.5);
+                }
+
+                for (let j = 0; j < aSamples; j++) {
+                    indices.push(bottomCenterIndex, bottomCenterIndex + 1 + j, bottomCenterIndex + 1 + j + 1);
+                }
+            }
+
+            // 顶部封盖
+            if (includeTopCap && maxHeight > 0.001) {
+                const topCenterIndex = vertices.length / 3;
+                const hTop = maxHeight;
+                const rTop = getRadiusAtHeight(hTop);
+                const bendXTop = getBendOffsetAtHeight(hTop);
+                const twistAngTop = getTwistAngleAtHeight(hTop);
+                vertices.push(bendXTop, hTop, 0);
+                normals.push(0, 1, 0);
+                uvs.push(0.5, 0.5);
+
+                for (let j = 0; j <= aSamples; j++) {
+                    const angle = (j / aSamples) * Math.PI * 2;
+                    const cosA = Math.cos(angle + twistAngTop);
+                    const sinA = Math.sin(angle + twistAngTop);
+                    const x = rTop * cosA + bendXTop;
+                    const z = rTop * sinA;
+                    vertices.push(x, hTop, z);
+                    normals.push(0, 1, 0);
+                    uvs.push(cosA * 0.5 + 0.5, sinA * 0.5 + 0.5);
+                }
+
+                for (let j = 0; j < aSamples; j++) {
+                    indices.push(topCenterIndex, topCenterIndex + 1 + j + 1, topCenterIndex + 1 + j);
+                }
+            }
+
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+            geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+            geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+            geo.setIndex(indices);
+            geo.computeTangents();
+            return geo;
+        }
+
+        function buildWaterSurfaceGeometry(waterHeight) {
+            // 构建水面圆盘
+            const segments = NUM_ANGLE_SAMPLES;
+            const r = getRadiusAtHeight(waterHeight);
+            const bendX = getBendOffsetAtHeight(waterHeight);
+            const twistAng = getTwistAngleAtHeight(waterHeight);
+
+            const vertices = [];
+            const indices = [];
+            const normals = [];
+
+            // 中心点
+            vertices.push(bendX, waterHeight, 0);
+            normals.push(0, 1, 0);
+            const centerIdx = 0;
+
+            for (let j = 0; j <= segments; j++) {
+                const angle = (j / segments) * Math.PI * 2;
+                const cosA = Math.cos(angle + twistAng);
+                const sinA = Math.sin(angle + twistAng);
+                vertices.push(r * cosA + bendX, waterHeight, r * sinA);
+                normals.push(0, 1, 0);
+                if (j < segments) {
+                    indices.push(centerIdx, j + 1, j + 2);
+                }
+            }
+
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+            geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+            geo.setIndex(indices);
+            return geo;
+        }
+
+        // ==================== 场景对象 ====================
+        // 容器壁（玻璃）
+        let containerMesh;
+        let containerWireframe;
+
+        // 水体
+        let waterBodyMesh;
+        let waterSurfaceMesh;
+
+        // 截面指示环
+        let sectionRings = [];
+
+        const containerGroup = new THREE.Group();
+        scene.add(containerGroup);
+
+        // 容器材质
+        const glassMaterial = new THREE.MeshPhysicalMaterial({
+            color: 0xccddff,
+            metalness: 0.05,
+            roughness: 0.15,
+            transparent: true,
+            opacity: 0.35,
+            envMapIntensity: 0.4,
+            clearcoat: 0.1,
+            clearcoatRoughness: 0.3,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+        });
+
+        const wireframeMaterial = new THREE.MeshBasicMaterial({
+            color: 0x8899bb,
+            wireframe: true,
+            transparent: true,
+            opacity: 0.25,
+            depthTest: true,
+            depthWrite: true,
+        });
+
+        // 水体材质
+        const waterMaterial = new THREE.MeshPhysicalMaterial({
+            color: 0x2288dd,
+            metalness: 0.0,
+            roughness: 0.2,
+            transparent: true,
+            opacity: 0.75,
+            envMapIntensity: 0.3,
+            clearcoat: 0.2,
+            clearcoatRoughness: 0.1,
+            side: THREE.DoubleSide,
+            depthWrite: true,
+        });
+
+        // 水面材质
+        const waterSurfaceMaterial = new THREE.MeshStandardMaterial({
+            color: 0x55bbff,
+            metalness: 0.1,
+            roughness: 0.1,
+            transparent: true,
+            opacity: 0.9,
+            side: THREE.DoubleSide,
+            depthWrite: true,
+            emissive: 0x113355,
+            emissiveIntensity: 0.5,
+        });
+
+        // 截面环材质
+        const ringMaterial = new THREE.MeshBasicMaterial({
+            color: 0xffcc66,
+            transparent: true,
+            opacity: 0.7,
+            side: THREE.DoubleSide,
+            depthTest: true,
+            depthWrite: false,
+        });
+
+        function createSectionRings() {
+            // 清除旧环
+            sectionRings.forEach(ring => containerGroup.remove(ring));
+            sectionRings = [];
+
+            // 在25%, 50%, 75%高度创建截面指示环
+            const heights = [0.25, 0.5, 0.75];
+            heights.forEach(frac => {
+                const h = frac * TOTAL_HEIGHT;
+                const r = getRadiusAtHeight(h);
+                const bendX = getBendOffsetAtHeight(h);
+                const twistAng = getTwistAngleAtHeight(h);
+
+                const ringGeo = new THREE.TorusGeometry(r, 0.025, 16, 80);
+                const ring = new THREE.Mesh(ringGeo, ringMaterial);
+                ring.position.set(bendX, h, 0);
+                ring.rotation.y = twistAng;
+                ring.rotation.x = Math.PI / 2;
+                ring.renderOrder = 1;
+                containerGroup.add(ring);
+                sectionRings.push(ring);
+            });
+        }
+
+        function updateAllGeometries() {
+            // 清除旧几何体
+            if (containerMesh) {
+                containerMesh.geometry.dispose();
+                containerGroup.remove(containerMesh);
+            }
+            if (containerWireframe) {
+                containerWireframe.geometry.dispose();
+                containerGroup.remove(containerWireframe);
+            }
+            if (waterBodyMesh) {
+                waterBodyMesh.geometry.dispose();
+                containerGroup.remove(waterBodyMesh);
+            }
+            if (waterSurfaceMesh) {
+                waterSurfaceMesh.geometry.dispose();
+                containerGroup.remove(waterSurfaceMesh);
+            }
+
+            // 计算水面高度
+            const totalVol = calculateVolumeUpToHeight(TOTAL_HEIGHT);
+            let effectiveTarget = TARGET_WATER_VOLUME;
+            if (TARGET_WATER_VOLUME > totalVol * 0.995) {
+                effectiveTarget = totalVol * 0.995;
+            }
+            currentWaterHeight = findWaterHeight(effectiveTarget);
+            if (currentWaterHeight > TOTAL_HEIGHT) currentWaterHeight = TOTAL_HEIGHT;
+            if (currentWaterHeight < 0.01) currentWaterHeight = 0.01;
+
+            // 构建容器几何体
+            const containerGeo = buildRotatedGeometry(TOTAL_HEIGHT, true, true);
+            containerMesh = new THREE.Mesh(containerGeo, glassMaterial);
+            containerMesh.renderOrder = 2;
+            containerMesh.castShadow = true;
+            containerMesh.receiveShadow = true;
+            containerGroup.add(containerMesh);
+
+            // 线框
+            const wireGeo = buildRotatedGeometry(TOTAL_HEIGHT, false, false);
+            containerWireframe = new THREE.Mesh(wireGeo, wireframeMaterial);
+            containerWireframe.renderOrder = 3;
+            containerWireframe.material.depthTest = true;
+            containerWireframe.material.depthWrite = true;
+            containerGroup.add(containerWireframe);
+
+            // 水体
+            if (currentWaterHeight > 0.015) {
+                const waterGeo = buildRotatedGeometry(currentWaterHeight, false, true);
+                waterBodyMesh = new THREE.Mesh(waterGeo, waterMaterial);
+                waterBodyMesh.renderOrder = 1;
+                waterBodyMesh.castShadow = false;
+                waterBodyMesh.receiveShadow = true;
+                containerGroup.add(waterBodyMesh);
+
+                // 水面
+                const surfaceGeo = buildWaterSurfaceGeometry(currentWaterHeight);
+                waterSurfaceMesh = new THREE.Mesh(surfaceGeo, waterSurfaceMaterial);
+                waterSurfaceMesh.renderOrder = 1;
+                waterSurfaceMesh.castShadow = false;
+                waterSurfaceMesh.receiveShadow = true;
+                containerGroup.add(waterSurfaceMesh);
+            }
+
+            // 更新截面环
+            createSectionRings();
+
+            // 更新显示
+            const displayVol = calculateVolumeUpToHeight(currentWaterHeight);
+            volDisplay.textContent = displayVol.toFixed(3);
+            heightDisplay.textContent = currentWaterHeight.toFixed(3);
+        }
+
+        // ==================== 粒子效果（水中微粒） ====================
+        let particlesGroup;
+        const NUM_PARTICLES = 200;
+
+        function createParticles() {
+            if (particlesGroup) {
+                particlesGroup.children.forEach(c => c.geometry?.dispose());
+                containerGroup.remove(particlesGroup);
+            }
+            particlesGroup = new THREE.Group();
+            const particleGeo = new THREE.SphereGeometry(0.025, 6, 6);
+            const particleMat = new THREE.MeshStandardMaterial({
+                color: 0xaaddff,
+                emissive: 0x334466,
+                emissiveIntensity: 0.8,
+                roughness: 0.3,
+                metalness: 0.1,
+                transparent: true,
+                opacity: 0.7,
+                depthWrite: false,
+            });
+
+            for (let i = 0; i < NUM_PARTICLES; i++) {
+                const particle = new THREE.Mesh(particleGeo, particleMat);
+                // 随机位置在水体内部
+                const h = Math.random() * currentWaterHeight;
+                const r = getRadiusAtHeight(h) * (0.2 + Math.random() * 0.75);
+                const angle = Math.random() * Math.PI * 2;
+                const twistAng = getTwistAngleAtHeight(h);
+                const bendX = getBendOffsetAtHeight(h);
+                particle.position.set(
+                    r * Math.cos(angle + twistAng) + bendX,
+                    h,
+                    r * Math.sin(angle + twistAng)
+                );
+                particle.userData = {
+                    baseH: h,
+                    baseR: r,
+                    baseAngle: angle,
+                    speed: 0.3 + Math.random() * 1.5,
+                    amplitude: 0.02 + Math.random() * 0.06,
+                    phase: Math.random() * Math.PI * 2,
+                };
+                particlesGroup.add(particle);
+            }
+            particlesGroup.renderOrder = 1;
+            containerGroup.add(particlesGroup);
+        }
+
+        function updateParticles(time) {
+            if (!particlesGroup) return;
+            particlesGroup.children.forEach(particle => {
+                const ud = particle.userData;
+                const h = ud.baseH;
+                if (h < currentWaterHeight - 0.01) {
+                    const r = getRadiusAtHeight(h) * (0.2 + 0.75 * ud.baseR / Math.max(0.01, getRadiusAtHeight(h)));
+                    const angle = ud.baseAngle + Math.sin(time * ud.speed + ud.phase) * 0.3;
+                    const twistAng = getTwistAngleAtHeight(h);
+                    const bendX = getBendOffsetAtHeight(h);
+                    const wobbleY = Math.sin(time * ud.speed * 1.7 + ud.phase) * ud.amplitude;
+                    const newH = Math.max(0.02, Math.min(currentWaterHeight - 0.02, h + wobbleY));
+                    particle.position.set(
+                        r * Math.cos(angle + twistAng) + bendX,
+                        newH,
+                        r * Math.sin(angle + twistAng)
+                    );
+                    particle.visible = true;
+                } else {
+                    particle.visible = false;
+                }
+            });
+        }
+
+        // ==================== 高亮截面环（可拖拽的） ====================
+        // 在场景中添加一个可交互的高亮环，显示当前"考察截面"
+        let highlightRing;
+        const highlightRingGeo = new THREE.TorusGeometry(1, 0.04, 16, 80);
+        const highlightRingMat = new THREE.MeshStandardMaterial({
+            color: 0xff9944,
+            emissive: 0xff6600,
+            emissiveIntensity: 0.9,
+            roughness: 0.2,
+            metalness: 0.3,
+            transparent: true,
+            opacity: 0.85,
+            depthTest: true,
+            depthWrite: true,
+        });
+
+        function updateHighlightRing(h) {
+            if (highlightRing) {
+                containerGroup.remove(highlightRing);
+                highlightRing.geometry?.dispose();
+            }
+            const r = getRadiusAtHeight(h);
+            const bendX = getBendOffsetAtHeight(h);
+            const twistAng = getTwistAngleAtHeight(h);
+            const geo = new THREE.TorusGeometry(r, 0.04, 16, 80);
+            highlightRing = new THREE.Mesh(geo, highlightRingMat);
+            highlightRing.position.set(bendX, h, 0);
+            highlightRing.rotation.y = twistAng;
+            highlightRing.rotation.x = Math.PI / 2;
+            highlightRing.renderOrder = 10;
+            highlightRing.material.depthTest = true;
+            highlightRing.material.depthWrite = true;
+            containerGroup.add(highlightRing);
+        }
+
+        // ==================== 场景初始化 ====================
+        updateAllGeometries();
+        createParticles();
+        updateHighlightRing(1.5); // 默认在中间高度展示截面
+
+        // ==================== 动画循环 ====================
+        const clock = new THREE.Clock();
+        let highlightScanTime = 0;
+
+        function animate(timestamp) {
+            requestAnimationFrame(animate);
+
+            const dt = Math.min(clock.getDelta(), 0.1);
+            controls.update();
+
+            // 高亮环上下扫描
+            highlightScanTime += dt * 0.6;
+            const scanH = (Math.sin(highlightScanTime) * 0.5 + 0.5) * TOTAL_HEIGHT;
+            updateHighlightRing(scanH);
+
+            // 更新粒子
+            updateParticles(timestamp * 0.001);
+
+            // 渲染
+            renderer.render(scene, camera);
+        }
+
+        requestAnimationFrame(animate);
+
+        // ==================== 事件处理 ====================
+        function readAllSliderValues() {
+            controlRadii[0] = parseFloat(sliders.r0.value);
+            controlRadii[1] = parseFloat(sliders.r1.value);
+            controlRadii[2] = parseFloat(sliders.r2.value);
+            controlRadii[3] = parseFloat(sliders.r3.value);
+            controlRadii[4] = parseFloat(sliders.r4.value);
+            bendAmount = parseFloat(sliders.bend.value);
+            twistAmount = parseFloat(sliders.twist.value);
+
+            // 更新显示
+            valDisplays.r0.textContent = controlRadii[0].toFixed(2);
+            valDisplays.r1.textContent = controlRadii[1].toFixed(2);
+            valDisplays.r2.textContent = controlRadii[2].toFixed(2);
+            valDisplays.r3.textContent = controlRadii[3].toFixed(2);
+            valDisplays.r4.textContent = controlRadii[4].toFixed(2);
+            valDisplays.bend.textContent = bendAmount.toFixed(2);
+            valDisplays.twist.textContent = Math.round(twistAmount) + '°';
+        }
+
+        function onSliderChange() {
+            readAllSliderValues();
+            updateAllGeometries();
+            createParticles();
+            // 更新预设按钮状态
+            updatePresetButtonStates();
+        }
+
+        // 所有滑块绑定事件
+        Object.values(sliders).forEach(slider => {
+            slider.addEventListener('input', onSliderChange);
+            slider.addEventListener('change', onSliderChange);
+        });
+
+        // 预设按钮
+        const presetButtons = document.querySelectorAll('.preset-btn');
+        const presets = {
+            cylinder: { r0: 1.0, r1: 1.0, r2: 1.0, r3: 1.0, r4: 1.0, bend: 0, twist: 0 },
+            hourglass: { r0: 1.0, r1: 0.65, r2: 0.4, r3: 0.65, r4: 1.0, bend: 0, twist: 0 },
+            barrel: { r0: 1.0, r1: 1.35, r2: 1.55, r3: 1.35, r4: 1.0, bend: 0, twist: 0 },
+            vase: { r0: 0.8, r1: 1.3, r2: 0.7, r3: 0.55, r4: 0.95, bend: 0, twist: 0 },
+            funnel: { r0: 1.5, r1: 1.2, r2: 0.8, r3: 0.5, r4: 0.35, bend: 0, twist: 0 },
+        };
+
+        function applyPreset(name) {
+            const p = presets[name];
+            if (!p) return;
+            sliders.r0.value = p.r0;
+            sliders.r1.value = p.r1;
+            sliders.r2.value = p.r2;
+            sliders.r3.value = p.r3;
+            sliders.r4.value = p.r4;
+            sliders.bend.value = p.bend;
+            sliders.twist.value = p.twist;
+            readAllSliderValues();
+            updateAllGeometries();
+            createParticles();
+            updatePresetButtonStates();
+        }
+
+        function updatePresetButtonStates() {
+            // 检查当前参数匹配哪个预设
+            let matchedPreset = null;
+            for (const [name, p] of Object.entries(presets)) {
+                const match =
+                    Math.abs(controlRadii[0] - p.r0) < 0.02 &&
+                    Math.abs(controlRadii[1] - p.r1) < 0.02 &&
+                    Math.abs(controlRadii[2] - p.r2) < 0.02 &&
+                    Math.abs(controlRadii[3] - p.r3) < 0.02 &&
+                    Math.abs(controlRadii[4] - p.r4) < 0.02 &&
+                    Math.abs(bendAmount - p.bend) < 0.02 &&
+                    Math.abs(twistAmount - p.twist) < 1;
+                if (match) {
+                    matchedPreset = name;
+                    break;
+                }
+            }
+            presetButtons.forEach(btn => {
+                const btnPreset = btn.dataset.preset;
+                if (btnPreset === matchedPreset) {
+                    btn.classList.add('active');
+                } else {
+                    btn.classList.remove('active');
+                }
+            });
+        }
+
+        presetButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const presetName = btn.dataset.preset;
+                if (presetName && presets[presetName]) {
+                    applyPreset(presetName);
+                }
+            });
+        });
+
+        // 重置按钮
+        document.getElementById('btn-reset-all').addEventListener('click', () => {
+            applyPreset('cylinder');
+        });
+
+        // 响应式处理
+        window.addEventListener('resize', () => {
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        });
+
+        // 键盘快捷键
+        window.addEventListener('keydown', (e) => {
+            switch (e.key.toLowerCase()) {
+                case '1':
+                    applyPreset('cylinder');
+                    break;
+                case '2':
+                    applyPreset('hourglass');
+                    break;
+                case '3':
+                    applyPreset('barrel');
+                    break;
+                case '4':
+                    applyPreset('vase');
+                    break;
+                case '5':
+                    applyPreset('funnel');
+                    break;
+                case 'r':
+                    applyPreset('cylinder');
+                    break;
+                default:
+                    break;
+            }
+        });
+
+        // 初始状态
+        readAllSliderValues();
+        updatePresetButtonStates();
+
+        console.log('🔬 祖暅原理 3D演示已就绪');
+        console.log('  💡 拖拽鼠标旋转 | 滚轮缩放 | 右键平移');
+        console.log('  ⌨️ 键盘 1-5 切换预设形状 | R 重置');
+        console.log('  📐 "幂势既同，则积不容异" — 祖暅 (5世纪)');
+        console.log('  💧 液体体积恒定: ' + TARGET_WATER_VOLUME.toFixed(3) + ' 立方单位');
+    </script>
+</body>
+</html>
